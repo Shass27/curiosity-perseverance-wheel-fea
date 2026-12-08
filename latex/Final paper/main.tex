@@ -8,7 +8,6 @@
 \usepackage{tikz}
 \usetikzlibrary{positioning,arrows.meta}
 \usepackage[hidelinks]{hyperref}
-\usepackage[left=1.15cm,right=1.15cm,top=0.95cm,bottom=1.22cm]{geometry}   % visible margin 1.15 cm on all sides (top/bottom offset for topskip and descenders)
 \usepackage{fontspec}
 \newfontfamily\titlefont{Helvetica}   % Helvetica for the title only
 
@@ -38,7 +37,7 @@ Indian Institute of Technology Hyderabad, India\\
 \maketitle
 
 \begin{abstract}
-The thin aluminium skin of the Curiosity rover's wheels has cracked in service, mostly where it meets the grousers. We study why, and how much the Perseverance redesign helps, in two steps. First, a flat skin segment between two grousers is loaded by a rock patch of radius 2--\SI{10}{mm} at \SI{400}{N} and solved with a clamped stepped-beam model and with Ansys FEA on three meshes. On the converged \SI{0.1}{mm} mesh the junction stress is 132--\SI{137}{MPa}, above the \SI{106}{MPa} fatigue limit of Al 7075-T7351 for every rock size. The beam model under-predicts the centre stress ($C_c = 1.07$--$1.47$) and over-predicts the junction stress ($C_j \approx 0.7$), so it is a first guide and not a design check. Second, 440 FEA solutions of the curved R250 wheel panel (five grouser features, two skin thicknesses, three grouser angles, three fillet radii, five patch radii) are used to train a surrogate built from principal component analysis and Gaussian-process regression. On unseen geometries it predicts the peak stress with a median error of 3.1\% and its 95\% band holds the true peak in 94\% of cases.
+The thin aluminium skin of the Curiosity rover's wheels was punctured and cracked by sharp rocks on Mars, and the Perseverance wheels were redesigned with a thicker skin and new grousers. We study both designs with idealised finite-element (FEA) models in two steps. First, a flat skin segment between two grousers is loaded by a rock patch of radius 2--\SI{10}{mm} at a worst-case load of \SI{400}{N}, and solved both with a clamped stepped-beam hand calculation and with Ansys on three meshes. On the converged \SI{0.1}{mm} mesh the stress at the skin--grouser junction is 132--\SI{137}{MPa}, above the \SI{106}{MPa} fatigue strength used for Al 7075-T7351, for every rock size. The hand calculation under-predicts the stress under the rock by up to 32\% and over-predicts the junction stress by about 45\%, so it is useful as a first estimate but not as a design check. Second, 440 FEA solutions of a curved wheel panel, over five grouser patterns and a range of thickness, grouser angle, fillet and patch radius, train a surrogate built from principal component analysis and Gaussian-process regression. On geometries held out from training, within the sampled design space, the surrogate predicts the peak stress with a median error of 3.1\%, and its 95\% band contains the true peak in 94\% of cases. In this load case the Perseverance-like panel carries about 4.5 times less peak stress than the Curiosity-like one under a sharp rock. On the thick skin the new grouser pattern adds no further reduction.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -48,9 +47,23 @@ Mars rover wheel, finite element analysis, fatigue, mesh convergence, stress con
 % ---------------------------------------------------------------
 \section{Introduction}
 
-NASA/JPL mission reports have documented punctures and cracks in the wheels of the Curiosity rover after driving over sharp, embedded rocks~\cite{nasa}. A rock pressing on the thin aluminium skin between two chevron-shaped grousers bends it like a clamped plate, with the largest stress under the rock and at the skin--grouser fillet. Perseverance was given a thicker skin and a revised grouser pattern, but how much each change helps is not obvious.
+The wheels of NASA's Curiosity rover are machined from a single piece of aluminium, with a thin outer skin stiffened by chevron-shaped treads called grousers~\cite{haggart}. A thin skin keeps the wheel light, but it leaves little margin against point loads. During the first years of driving after the 2012 landing, the team found dents and punctures in the skin, and these grew quickly as the rover drove over sharp, embedded sandstone at Gale crater~\cite{arvidson}. In 2017 the first breaks were seen in the grousers themselves~\cite{jplbreaks}. The same year, a traction-control algorithm that adjusts each wheel's speed was switched on, which in tests cut the load on the leading wheels by about 20\%~\cite{jplalgo,toupet}.
 
-This paper asks two questions. For a given rock sharpness, how large are the junction and centre stresses on a Curiosity-like skin, and can a hand calculation predict them? And how far do the Perseverance changes reduce the stress, across a design space that is too large to mesh and solve point by point? We answer the first with an analytical model checked against a mesh-converged FEA, and the second with a 440-case FEA dataset and a real-time surrogate model. Full derivations and discussion are in the detailed reports~\cite{rep1,rep2}.
+Each Curiosity wheel is about \SI{50}{cm} in diameter and \SI{40}{cm} wide, and away from the grousers its skin is about half as thick as a U.S.\ dime, i.e.\ roughly \SI{0.7}{mm}~\cite{jplbreaks}. Perseverance, which landed in 2021, uses the same rocker-bogie layout but a revised wheel. It is slightly narrower and taller, its skin is twice as thick, and it has 48 nearly straight, gently curved grousers in place of Curiosity's pointed chevrons~\cite{m2020}. Both changes are expected to help, but it is not obvious how much each one contributes, or how the stress would change if the grouser angle, the fillet at the skin--grouser junction or the skin thickness were varied further.
+
+This paper asks two questions. First, for a given rock sharpness, how large are the stresses in a Curiosity-like skin, and can a hand calculation predict them? Second, how far do the Perseverance-like changes reduce those stresses, across a design space too large to mesh and solve point by point? The models used here are idealised: the skin thicknesses (2 and \SI{7.5}{mm}) are larger than the flight values (roughly 0.7 and \SI{1.4}{mm}), and the grouser patterns are simplified, so the aim is to compare the trends of the two designs rather than reproduce the flight hardware. The contributions are:
+\begin{itemize}
+  \item a stepped-beam model of the Curiosity-like skin, compared with a mesh-converged FEA, which shows where and why the hand calculation goes wrong;
+  \item a 440-case FEA dataset of a curved wheel panel that spans Curiosity-like and Perseverance-like designs;
+  \item a surrogate model, trained on that dataset, which predicts the full stress map and the peak stress with an error band in real time.
+\end{itemize}
+Sections~\ref{sec:setup} and~\ref{sec:methods} describe the models and methods, and Sections~\ref{sec:failure}--\ref{sec:surr} give the results. Full derivations are in the two detailed reports~\cite{rep1,rep2}.
+
+% ---------------------------------------------------------------
+\section{Models, Loads and Material}\label{sec:setup}
+
+\subsection{Flat skin segment (Curiosity-like)}\label{sec:flat}
+The first model (Fig.~\ref{fig:location}) is the piece of skin between two neighbouring grousers, straightened into a flat strip. It is a $t = \SI{2}{mm}$ skin between two grouser blocks, each \SI{5}{mm} wide and \SI{7.5}{mm} deep, joined to the skin through an R\SI{1}{mm} fillet. The span is $L = \SI{83}{mm}$, the width is $b = \SI{40}{mm}$, and both end faces are fixed, standing in for the rest of the wheel. A rock is represented by a uniform pressure on a circular patch of radius $a = 2$, 4, 6, 8 or \SI{10}{mm} at mid-span. The same force on a smaller patch gives a higher pressure, so a smaller $a$ stands for a sharper rock.
 
 \begin{figure}[!t]
   \centering
@@ -60,14 +73,31 @@ This paper asks two questions. For a given rock sharpness, how large are the jun
   \label{fig:location}
 \end{figure}
 
-% ---------------------------------------------------------------
-\section{Wheel Segment and Load Model}
+\subsection{Curved wheel panel (Curiosity to Perseverance)}
+The second model keeps the curvature of the wheel. It is a \SI{45}{\degree} arc of a wheel of radius \SI{250}{mm} (the ``R250 panel''), with its two end faces fixed and the load applied on a circular patch of radius $R$ at the panel centre. Table~\ref{tab:inputs} lists the inputs and what each one means physically. The five grouser features are shown in Fig.~\ref{fig:features}. Feature~1 with a \SI{2}{mm} skin is taken as representative of Curiosity, and Feature~4 with a \SI{7.5}{mm} skin as representative of Perseverance; neither is claimed to be the exact flight geometry. One CAD geometry $(t, s, r)$ of a feature is called a \emph{stem}, and every stem was solved at all five values of $R$. Of the 458 solved cases, 18 Feature~5 cases whose load areas could not be verified are excluded (\href{\blob/Simulation\%20results/NOTE.md}{\texttt{NOTE.md}}), leaving 440. Sample runs of both models are shown in Fig.~\ref{fig:ansys}.
 
-\subsection{Flat-skin segment (Curiosity)}\label{sec:flat}
-The segment (Fig.~\ref{fig:location}) is a $t = \SI{2}{mm}$ skin between two grouser blocks, each \SI{5}{mm} wide and \SI{7.5}{mm} deep, joined to the skin through an R\SI{1}{mm} fillet. The span is $L = \SI{83}{mm}$, the width is $b = \SI{40}{mm}$ and both end faces are fixed. A uniform pressure acts on a circular patch of radius $a = 2, 4, 6, 8, \SI{10}{mm}$ at mid-span, where a smaller $a$ stands for a sharper rock. The design load is \SI{400}{N}; the FEA was solved at \SI{300}{N} and scaled by $4/3$, which is valid because the model is linear-elastic. The material is Al 7075-T7351 ($E = \SI{72}{GPa}$, $\nu = 0.33$) with a fatigue limit of $\sigma_f = \SI{106}{MPa}$.
+\begin{table}[!t]
+  \centering
+  \caption{Inputs of the curved-panel study}
+  \label{tab:inputs}
+  \footnotesize
+  \setlength{\tabcolsep}{3pt}
+  \begin{tabular}{l p{4.3cm} l}
+    \toprule
+    Input & Physical meaning & Values \\
+    \midrule
+    Feature & Grouser pattern seen in plan view (Fig.~\ref{fig:features}) & 1--5 \\
+    $t$ & Skin thickness & 2, \SI{7.5}{mm} \\
+    $s$ & Grouser angle; it changes the grouser layout on the arc & 10, 12, \SI{15}{\degree}$^{*}$ \\
+    $r$ & Fillet radius where the skin meets a grouser & 1, 3, \SI{5}{mm} \\
+    $R$ & Radius of the rock patch; smaller is sharper & 2, 4, 6, 8, \SI{10}{mm} \\
+    $F$ & Rock force & \SI{300}{N} \\
+    \bottomrule
+    \multicolumn{3}{l}{\scriptsize $^{*}$Plus \SI{6}{\degree} for one Feature~4 and one Feature~5 stem.}
+  \end{tabular}
+\end{table}
 
-\subsection{Curved R250 panel (Curiosity to Perseverance)}
-The second study uses the real curved geometry: a \SI{45}{\degree} arc of the R250 wheel panel with its ends fixed and \SI{300}{N} on a patch of radius $R$ at the panel centre. Five grouser features are modelled (Fig.~\ref{fig:features}), each over skin thickness $t \in \{2, 7.5\}$\,mm, grouser angle $s \in \{10, 12, 15\}$\,\si{\degree} (plus \SI{6}{\degree} for one Feature~4 and one Feature~5 geometry), fillet radius $r \in \{1, 3, 5\}$\,mm and $R \in \{2, \dots, 10\}$\,mm. Feature~1 at \SI{2}{mm} is taken as representative of Curiosity and Feature~4 at \SI{7.5}{mm} of Perseverance; neither is claimed to be the exact flight geometry. Of the 458 solved cases, 18 Feature~5 cases with unverified load areas are excluded (\href{\blob/Simulation\%20results/NOTE.md}{\texttt{NOTE.md}}), leaving 440. Sample runs of both models are shown in Fig.~\ref{fig:ansys}.
+The load in the curved model is applied to every outward face of the material inside the patch circle. Where a rib or grouser crosses the patch, its faces are loaded too, so the loaded area is not exactly $\pi R^2$ and the pressure is set to $F$ divided by the actual area in each case.
 
 \begin{figure*}[!t]
   \centering
@@ -80,6 +110,12 @@ The second study uses the real curved geometry: a \SI{45}{\degree} arc of the R2
   \label{fig:features}
 \end{figure*}
 
+\subsection{Loads}
+The loads come from a simple estimate. With a mass of about \SI{899}{kg}~\cite{msl} and Mars surface gravity of \SI{3.73}{m/s^2}~\cite{marsfact}, Curiosity weighs about \SI{3.4}{kN} on Mars, or about \SI{560}{N} per wheel if the six wheels share it equally. A rock pressing on the skin between two grousers takes only part of one wheel's load, so \SI{300}{N} is used as the load on a single rock patch, and all FEA was solved at that value. For the flat-skin failure analysis, a worst case of \SI{400}{N} (one third higher) is used to allow for a sharp rock that is embedded in the ground and carries more of the wheel's load. Both models are linear-elastic, so a result at \SI{300}{N} is converted to any other force by multiplying it by $F/\SI{300}{N}$.
+
+\subsection{Material and fatigue strength}
+Both models use the aluminium alloy 7075-T7351, with $E = \SI{72}{GPa}$ and $\nu = 0.33$~\cite{fatigue}. Aluminium alloys have no true endurance limit, so the stress is compared with a fatigue strength at a stated number of cycles. The handbook value for 7075-T73/T735x is \SI{150}{MPa} at $5 \times 10^8$ cycles~\cite{fatigue}. We use $\sigma_f = \SI{106}{MPa}$, about 70\% of that, as a conservative design value, since a machined wheel driven over rocks will not reach the strength of a laboratory test specimen. Comparing a static peak stress with this value is a screening check, not a fatigue-life calculation, and it is used that way throughout.
+
 \begin{figure}[!t]
   \centering
   % screenshots cropped to the model viewport (trim = left bottom right top, in bp)
@@ -90,28 +126,55 @@ The second study uses the real curved geometry: a \SI{45}{\degree} arc of the R2
 \end{figure}
 
 % ---------------------------------------------------------------
-\section{Methods}
+\section{Methods}\label{sec:methods}
 
 \subsection{Analytical stepped-beam model}
-Following the beam and plate formulas tabulated by Roark~\cite{roark}, the pressure $P/\pi a^2$ on the patch, integrated across the width, gives a line load along the span
+The hand calculation treats the flat segment as a beam, following the beam and plate formulas tabulated by Roark~\cite{roark}. The pressure $P/\pi a^2$ on the patch is integrated across the width, which turns it into a line load along the span
 \begin{equation}
-  q(x) = \frac{P}{\pi a^2}\, 2\sqrt{a^2 - (x - x_c)^2}, \qquad |x - x_c| \le a .
+  q(x) = \frac{P}{\pi a^2}\, 2\sqrt{a^2 - (x - x_c)^2}, \qquad |x - x_c| \le a ,
 \end{equation}
-The segment is a beam fixed at both ends, with $I = bD^3/12$ in the grouser blocks and $bt^3/12$ over the skin. The two unknown end reactions follow from zero slope and zero deflection at the far clamp, which handles the stepped section without tables and recovers $|M| = PL'/8$ as $a \to 0$ (see~\cite{rep1}). The surface bending stress $\sigma_\text{nom} = 6M/(bt^2)$ is raised at the junction by Peterson's factor for a shouldered flat bar in bending~\cite{peterson}, $K_t = 1.63$:
+where $x_c = L/2$ is the patch centre and $q$ integrates to the total force $P$. The beam is fixed at $x = 0$ and $x = L$, and its second moment of area $I(x)$ is $bD^3/12$ inside the grouser blocks and $bt^3/12$ over the skin, where $D = \SI{7.5}{mm}$ is the block depth. The bending moment is
+\begin{equation}
+  M(x) = M_0 + V_0 x - M_q(x),
+\end{equation}
+where $P$ is the total force, $M_q(x)$ is the moment of the load to the left of $x$, and $M_0$ and $V_0$ are the unknown moment and shear at the left clamp. They follow from two conditions at the right clamp, zero slope and zero deflection:
+\begin{equation}
+  \int_0^L \frac{M}{EI}\,dx = 0, \qquad \int_0^L \frac{M\,(L - x)}{EI}\,dx = 0 .
+\end{equation}
+This handles the stepped section and the patch load without tables. As a check, for $a \to 0$ and rigid grousers it recovers the textbook result $|M| = PL'/8$ at the ends and the centre of the clear span $L'$ between the grouser blocks, and the script tests this limit on every run.
+
+The bending stress on the skin surface is $\sigma_\text{nom} = 6M/(bt^2)$. At the junction the fillet raises it, and Peterson's chart for a stepped flat bar with a shoulder fillet in bending~\cite{peterson} gives $K_t = 1.63$ for this geometry, where the shoulder height is $h = (D - t)/2 = \SI{2.75}{mm}$, so that $h/r = 2.75$ and $2h/D = 0.73$:
 \begin{equation}
   \sigma_\text{max} = K_t\, \sigma_\text{nom} .
 \end{equation}
-The top surface is traction-free and a wide plate in cylindrical bending is restrained laterally ($\sigma_y = \nu\sigma_x$), so the von Mises stress is
+The top surface is free of traction, so $\sigma_z = 0$, and a wide plate in cylindrical bending cannot contract sideways, so $\sigma_y = \nu\sigma_x$. With principal stresses $(\sigma_x, \nu\sigma_x, 0)$ the von Mises stress is
 \begin{equation}
   \sigma_\text{vm} = |\sigma_x|\sqrt{1 - \nu + \nu^2} .
 \end{equation}
 The model is in \href{\blob/scripts\%20and\%20outputs/tier_1/path_stress_analytical.m}{\texttt{path\_stress\_analytical.m}}.
 
-\subsection{FEA and mesh convergence}
-The flat segment was solved with solid elements, and the stress was extracted as a linearized equivalent stress~\cite{ansys} along a path on the top surface of the skin across the full \SI{85}{mm} span. We use the \emph{Total} column, which is the von Mises stress at each path point, and take the junction peak within \SI{15}{mm} of either end and the centre peak within $\pm\SI{10}{mm}$ of mid-span. Each case was solved on three meshes of nominal element size 10, 1 and \SI{0.1}{mm}, with the geometry, load and path unchanged, so any difference between them comes from the mesh alone. The comparison is in \href{\blob/scripts\%20and\%20outputs/tier_1/fea_vs_analytical.m}{\texttt{fea\_vs\_analytical.m}}.
+\subsection{FEA of the flat segment and mesh convergence}
+The flat segment was solved in Ansys Mechanical with solid elements. The stress was read along a straight path on the top surface of the skin, \SI{2}{mm} above the base, across the full \SI{85}{mm} length of the model (the \SI{83}{mm} beam span is centred on it), with 49 points about \SI{1.77}{mm} apart. Ansys splits the stress on such a path into membrane, bending and peak parts~\cite{ansys}; we use the \emph{Total} column, which is the actual von Mises stress at each point. The junction peak is the largest value within \SI{15}{mm} of either end, and the centre peak is the largest value within $\pm\SI{10}{mm}$ of mid-span.
 
-\subsection{Surrogate model}
-Machine-learning surrogates of finite element models have been used to estimate the dynamic response of mechanical systems~\cite{hashemi}. We apply the same idea to skin stress. Each curved-panel case is exported on its own mesh, so every node is mapped to the arc length $u = 250\,\text{atan2}(X, Y)$ and the axial position $Z$, and binned onto a fixed $33 \times 69$ grid of \SI{6}{mm} cells that keep the largest nodal value (Fig.~\ref{fig:pipeline}). The $\log_{10}$ fields are compressed by principal component analysis into 40 shape modes (98.9\% of the variance for stress, 99.4\% for strain), and each mode score is learnt by its own Gaussian process with an ARD squared-exponential kernel in MATLAB \texttt{fitrgp}~\cite{fitrgp}. The nine inputs are the one-hot feature, a thickness flag and $s$, $r$ and $\log R$ scaled to $[0, 1]$. Because the cells and the mode truncation both smooth sharp peaks, one more GP models $\log_{10}$ of the nodal peak directly and gives its 95\% band. The force is not an input: every output is scaled by $F/300$. The model is validated by five-fold cross-validation grouped by stem (one CAD geometry with all five $R$), so every test case is an unseen geometry. Training is in \href{\blob/scripts\%20and\%20outputs/tier_3/train_surrogate.m}{\texttt{train\_surrogate.m}}.
+Each case was solved on three meshes of nominal element size 10, 1 and \SI{0.1}{mm}, with the geometry, load and path unchanged, so any difference between them comes from the mesh alone. The sizes were chosen relative to the geometry: \SI{10}{mm} is five times the skin thickness, \SI{1}{mm} equals the fillet radius, and \SI{0.1}{mm} is one twentieth of the skin thickness. For each peak we also compute the apparent order of convergence, $p = \ln\big[(f_{1}-f_{10})/(f_{0.1}-f_{1})\big]/\ln 10$, where $f_h$ is the peak on the mesh of size $h$. The comparison is in \href{\blob/scripts\%20and\%20outputs/tier_1/fea_vs_analytical.m}{\texttt{fea\_vs\_analytical.m}}.
+
+\subsection{Surrogate model of the curved panel}
+A surrogate model is trained on the 440 solved cases to give instant predictions between them. Machine-learning surrogates of FE models have been used before, for example to estimate the dynamic response of mechanical systems~\cite{hashemi}, and reduced bases combined with Gaussian processes have been used to predict whole fields from simulations~\cite{guo}. The surrogate here follows that idea in four steps (Fig.~\ref{fig:pipeline}).
+
+\paragraph*{A common grid}
+Each case is exported on its own mesh, so the nodes differ from case to case. Every node is mapped to the arc length $u = 250\,\text{atan2}(X, Y)$ along the panel and the axial position $Z$, and binned onto a fixed $33 \times 69$ grid of \SI{6}{mm} cells (2277 cells). Each cell keeps the largest nodal value inside it, so the grid maximum equals the nodal maximum. The cases were exported in two batches, one of which stored strain in microstrain, so all strains are converted to mm/mm first.
+
+\paragraph*{Log transform and PCA}
+Within one panel the stress spans several orders of magnitude and is always positive, so each field is stored as $\log_{10}$ of its values. This gives every region a fair weight and keeps predictions positive. 2277 outputs are too many to regress directly, so principal component analysis (PCA) compresses each log-field into its scores on a set of shape modes. The target was 99.5\% of the variance with a cap of 40 modes; the cap is reached, and the 40 modes hold 98.9\% of the variance for stress and 99.4\% for strain.
+
+\paragraph*{Gaussian processes}
+Each mode score is learnt by its own Gaussian process (GP) in MATLAB \texttt{fitrgp}~\cite{fitrgp,gpml}. A GP predicts a smooth function together with its uncertainty, which suits a small dataset without noise. The kernel is the automatic-relevance-determination squared exponential, which gives each input its own length-scale. The nine inputs are the feature as five 0/1 numbers, a flag for the thickness, and $s$, $r$ and $\log R$ scaled to $[0, 1]$. $\log R$ is used because the stress changes far more from $R = 2$ to \SI{4}{mm} than from 8 to \SI{10}{mm}. The force is not an input, since every output is scaled by $F/\SI{300}{N}$.
+
+\paragraph*{A separate peak model}
+The \SI{6}{mm} cells and the 40-mode cut both smooth the sharp peaks at fillets and under the patch. One more GP therefore models $\log_{10}$ of the nodal peak directly, and its predictive spread gives the 95\% band on the peak. With stress and strain modelled separately, there are 82 GPs in all. A finer \SI{5}{mm} grid lowered the stress-field $R^2$ by about 0.017 with no gain in peak accuracy, and 160 modes raised it by only about 0.003, so the \SI{6}{mm}, 40-mode model was kept.
+
+\paragraph*{Validation}
+The model is checked by five-fold cross-validation grouped by stem: the 92 stems are split at random into five folds, all five patch radii of a stem stay in the same fold, and the PCA and GPs are refitted in each fold. Every test case is therefore a geometry held out from training, which is a harder test than predicting a new $R$ on a known geometry, although it is still an interpolation within the sampled grid of features and thicknesses. Training is in \href{\blob/scripts\%20and\%20outputs/tier_3/train_surrogate.m}{\texttt{train\_surrogate.m}}.
 
 \begin{figure}[!t]
   \centering
@@ -135,16 +198,54 @@ Machine-learning surrogates of finite element models have been used to estimate 
 \end{figure}
 
 % ---------------------------------------------------------------
-\section{Failure Analysis of the Curiosity Skin}
+\section{Failure Analysis of the Curiosity-like Skin}\label{sec:failure}
 
-\paragraph*{Mesh convergence}
-The \SI{10}{mm} mesh gives results that are an artefact of the mesh: its elements are five times the skin thickness and larger than the patch for $a \le \SI{4}{mm}$, so its peaks are 25--75\% too low at the centre and two to five times too low at the junction, and not even monotonic in $a$ (Fig.~\ref{fig:conv}). From \SI{1}{mm} to \SI{0.1}{mm} the centre peak changes by at most 0.6\% and the junction peak by at most 7.4\%, since a \SI{1}{mm} element is as large as the fillet that causes the concentration. The \SI{0.1}{mm} mesh is therefore used for every conclusion; the full convergence table and the apparent orders of convergence are in~\cite{rep1}.
+\subsection{Mesh convergence}
+All values here are scaled to \SI{400}{N}. The \SI{10}{mm} mesh gives results that come from the mesh rather than the physics (Table~\ref{tab:conv} and Fig.~\ref{fig:conv}). Its elements are five times the skin thickness and larger than the patch for $a \le \SI{4}{mm}$, so the bending through the skin and the patch pressure are not resolved. Its peaks are 25--75\% too low at the centre and two to five times too low at the junction, and they are not even ordered correctly in $a$. From \SI{1}{mm} to \SI{0.1}{mm} the centre peak changes by at most 0.6\% and the junction peak by at most 7.4\%. The junction converges more slowly because a \SI{1}{mm} element is as large as the fillet that causes the concentration. The apparent order $p$ is about 2 at the centre and 0.9--1.7 at the junction, which is only indicative since the coarsest mesh is far from the asymptotic range. If the trend holds, the remaining error of the \SI{0.1}{mm} mesh is below \SI{0.1}{MPa} at the centre and about 1\% at the junction, so the \SI{0.1}{mm} mesh is used for every conclusion below as the best available result, keeping in mind that the junction values may still be slightly low.
+
+\begin{table}[!t]
+  \centering
+  \caption{FEA peak $\sigma_\text{vm}$ (MPa, \SI{400}{N}) on each mesh, the change on the last refinement and the apparent order $p$}
+  \label{tab:conv}
+  \footnotesize
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{tabular}{rrrrrrr}
+    \toprule
+    $a$ (mm) & \SI{10}{mm} & \SI{1}{mm} & \SI{0.1}{mm} & $\Delta_{10\to1}$ (\%) & $\Delta_{1\to0.1}$ (\%) & $p$ \\
+    \midrule
+    \multicolumn{7}{l}{\emph{Panel centre}} \\
+    2 & 129.0 & 169.1 & 169.8 & +31 & +0.41 & 1.76 \\
+    4 & 36.7 & 146.0 & 146.8 & +298 & +0.59 & 2.10 \\
+    6 & 95.7 & 127.2 & 127.5 & +33 & +0.23 & 2.04 \\
+    8 & 67.9 & 112.6 & 113.0 & +66 & +0.28 & 2.15 \\
+    10 & 42.0 & 101.3 & 101.6 & +141 & +0.37 & 2.20 \\
+    \midrule
+    \multicolumn{7}{l}{\emph{Junction}} \\
+    2 & 65.4 & 134.9 & 136.3 & +106 & +1.05 & 1.69 \\
+    4 & 29.9 & 129.5 & 136.9 & +332 & +5.67 & 1.13 \\
+    6 & 53.0 & 124.4 & 133.6 & +135 & +7.38 & 0.89 \\
+    8 & 46.0 & 133.6 & 133.2 & +191 & $-$0.24 & -- \\
+    10 & 47.0 & 128.8 & 132.3 & +174 & +2.70 & 1.37 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
 
 \begin{figure}[!t]
   \centering
-  \includegraphics[width=\columnwidth]{mesh_convergence.png}
+  \includegraphics[width=0.9\columnwidth]{mesh_convergence.png}
   \caption{FEA junction (left) and centre (right) peaks against element size, one curve per patch radius, at \SI{400}{N}.}
   \label{fig:conv}
+\end{figure}
+
+\subsection{Hand calculation against the converged FEA}
+Fig.~\ref{fig:overlay} compares the two models along the path for $a = \SI{8}{mm}$, and Table~\ref{tab:calib} gives the peaks for every patch, with the ratio $C = \sigma_\text{FEA}/\sigma_\text{analytical}$. Away from the patch and the fillets the FEA follows the straight beam slopes closely, so the beam captures the overall bending. The two models disagree at the two places that matter.
+
+\begin{figure}[!t]
+  \centering
+  % plot title trimmed off (it repeats the caption)
+  \includegraphics[width=0.85\columnwidth,trim=0 0 0 14,clip]{0.1mm_meshing/overlay_a8.png}
+  \caption{Von Mises stress along the path for $a = \SI{8}{mm}$ at \SI{400}{N}: FEA on the \SI{0.1}{mm} mesh (circles), beam model (solid line) and beam model with $K_t$ at the junctions (triangles). The dotted line is the \SI{106}{MPa} fatigue strength.}
+  \label{fig:overlay}
 \end{figure}
 
 \begin{table}[!t]
@@ -166,19 +267,19 @@ The \SI{10}{mm} mesh gives results that are an artefact of the mesh: its element
   \end{tabular}
 \end{table}
 
-\paragraph*{Panel centre}
-The beam model under-predicts the centre stress at every radius, by 32\% at $a = \SI{2}{mm}$ falling to 6\% at $a = \SI{10}{mm}$ (Table~\ref{tab:calib}). The beam spreads the load over the full \SI{40}{mm} width, while the real plate carries it more locally, and the effect is strongest for the sharpest contact. The beam is thus non-conservative under a sharp rock.
+\paragraph*{Under the rock}
+The beam model under-predicts the centre stress at every radius, by 32\% at $a = \SI{2}{mm}$ falling to 6\% at $a = \SI{10}{mm}$. The beam spreads the load evenly over the full \SI{40}{mm} width, while the real plate carries it more locally and in two directions, and the effect is strongest for the sharpest contact. The beam is therefore non-conservative under a sharp rock: a design check based on it alone would under-estimate the stress.
 
-\paragraph*{Junction}
-The $K_t$-amplified beam stress is about 1.45 times the FEA value ($C_j \approx 0.7$ for every $a$). The FEA junction peak is 1.12--1.14 times the nominal von Mises stress without $K_t$, so the clamp and width simplifications are not the source of the error; it sits in $K_t$. Peterson's chart is for a symmetric shoulder, which is more severe than this one-sided T-junction, and the path sampling (\SI{1.77}{mm}) may step over the true peak of the \SI{1}{mm} fillet, so the FEA junction values may be a lower bound.
+\paragraph*{At the junction}
+The beam stress with $K_t$ applied is about 1.45 times the FEA value ($C_j \approx 0.7$ for every $a$). Without $K_t$ the beam gives a nominal von Mises stress of 118--\SI{120}{MPa}, and the FEA junction peak is 1.12--1.14 times that. In other words, the FEA behaves as if the concentration factor were about 1.1, not 1.63. Since the FEA is slightly above the plain beam value rather than below it, the clamp and width simplifications of the beam are not the main source of the error, which leaves $K_t$. Two reasons are likely. Peterson's chart is for a symmetric shoulder, which is more severe than the one-sided junction here, and the path points are \SI{1.77}{mm} apart, so they may step over the true peak of the \SI{1}{mm} fillet. The second reason means the FEA junction values may be a lower bound.
 
-\paragraph*{Implications}
-At \SI{400}{N} the junction (132--\SI{137}{MPa}) is above the fatigue limit for every patch size. The centre governs for sharp rocks ($a \le \SI{4}{mm}$: 170 and \SI{147}{MPa}) and falls just below the limit at $a = \SI{10}{mm}$. Cracks would therefore start under the rock only for sharp rocks, and at the junction otherwise, which matches where damage has been reported in service.
+\subsection{What this means for the skin}
+At \SI{400}{N} the junction stress (132--\SI{137}{MPa}) is above the \SI{106}{MPa} fatigue strength for every patch size. The centre stress is higher than the junction stress for sharp rocks ($a \le \SI{4}{mm}$: 170 and \SI{147}{MPa}), is still above the limit at $a = 6$ and \SI{8}{mm}, and falls just below it at $a = \SI{10}{mm}$ (\SI{102}{MPa}). In this model, cracks would therefore be expected to start under the rock for sharp rocks and at the junction for blunter ones. This is consistent with the damage reported in service, where cracks were often seen where the skin meets the grousers~\cite{arvidson}, although the model has not been compared with flight damage directly.
 
 % ---------------------------------------------------------------
-\section{Curiosity vs Perseverance Design Study}
+\section{Curiosity-like vs Perseverance-like Panel}\label{sec:design}
 
-Table~\ref{tab:design} gives the median FEA peak stress of the curved panel over all grouser angles and fillet radii. Under a sharp rock ($R = \SI{2}{mm}$) the Curiosity-like panel reaches \SI{86}{MPa}, about \SI{115}{MPa} when scaled to \SI{400}{N}, which is above the fatigue limit and agrees with Section~IV. The two Perseverance changes act in sequence. At \SI{2}{mm}, changing the grouser pattern from Feature~1 to Feature~4 alone more than halves the peak (86 to \SI{33}{MPa}), because the ribs share the load. Increasing the skin to \SI{7.5}{mm} then lowers it to \SI{19}{MPa}, about 4.5 times below Curiosity, and below \SI{6}{MPa} for blunter rocks. Every \SI{7.5}{mm} design stays far below the fatigue limit even at \SI{400}{N}. Only stress is assessed; mass is outside this study.
+Table~\ref{tab:design} gives the median FEA peak stress of the curved panel for each feature, thickness and patch radius, taken over all grouser angles and fillet radii, at \SI{300}{N}. Under a sharp rock ($R = \SI{2}{mm}$) the Curiosity-like panel reaches \SI{86}{MPa}. Scaled to \SI{400}{N}, this is about \SI{115}{MPa}, above the fatigue strength. This is qualitatively consistent with Section~\ref{sec:failure}, although the two models differ in geometry, supports and load, so the numbers should not be compared directly.
 
 \begin{table}[!t]
   \centering
@@ -201,41 +302,51 @@ Table~\ref{tab:design} gives the median FEA peak stress of the curved panel over
   \end{tabular}
 \end{table}
 
-% ---------------------------------------------------------------
-\section{Surrogate Performance}
+The two Perseverance-like changes act one after the other. On a \SI{2}{mm} skin under a sharp rock, changing the grouser pattern from Feature~1 to Feature~4 alone more than halves the peak (86 to \SI{33}{MPa}). This is consistent with the ribs sharing the load, but the ribs also change the loaded area (Section~\ref{sec:setup}), so part of the drop may come from a lower pressure. Increasing the skin to \SI{7.5}{mm} then lowers it to \SI{19}{MPa}, about 4.5 times below the Curiosity-like value, and to \SI{6}{MPa} or less for blunter rocks. The thicker skin alone, with the Curiosity-like pattern, already brings the sharp-rock peak to \SI{17}{MPa}, and on the \SI{7.5}{mm} skin Features~1--3 are all below Feature~4, so the new pattern helps on a thin skin but not on a thick one. With the thick skin every feature stays well below the fatigue strength for the modelled patch loads, even when scaled to \SI{400}{N}. Only stress is assessed; the mass cost of a thicker skin, buckling and the contact itself are outside this study.
 
-Table~\ref{tab:cv} lists the cross-validated metrics; the per-feature breakdown is in~\cite{rep2}. The surrogate predicts the peak stress with a median error of 3.1\%, nine cases in ten are within 11.3\%, and the 95\% band holds the true peak in 93.6\% of cases, close to nominal, so it is a realistic error bar. The whole-map $R^2$ is lower because it also scores the background and the exact location of hot spots. In Fig.~\ref{fig:parity} the points follow the line over more than a decade, and the largest scatter is in the 3--\SI{8}{MPa} cluster of stiff \SI{7.5}{mm} panels, where absolute errors are small.
+% ---------------------------------------------------------------
+\section{Surrogate Performance}\label{sec:surr}
+
+Table~\ref{tab:cv} lists the cross-validated metrics. Field $R^2$ scores the whole predicted map against the FEA map, cell by cell, on raw (lin) or $\log_{10}$ (log) values; peak $R^2$ does the same for the peak of each case only. The peak error is the median and 90th-percentile (P90) relative error of the predicted peak, and coverage is the share of cases whose true peak lies inside the predicted 95\% band.
 
 \begin{table}[!t]
   \centering
-  \caption{Five-fold stem-grouped cross-validation, all 440 cases}
+  \caption{Five-fold stem-grouped cross-validation; F1--F5 are stress results per feature}
   \label{tab:cv}
   \footnotesize
-  \setlength{\tabcolsep}{3pt}
-  \begin{tabular}{lcccccccc}
+  \setlength{\tabcolsep}{2.6pt}
+  \begin{tabular}{lrcccccc}
     \toprule
-    & \multicolumn{2}{c}{Field $R^2$} & \multicolumn{2}{c}{Peak $R^2$} & \multicolumn{2}{c}{Peak err.\ (\%)} & Cov. \\
-    \cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
-    Field & lin & log & lin & log & med. & P90 & (\%) \\
+    & & \multicolumn{2}{c}{Field $R^2$} & \multicolumn{2}{c}{Peak $R^2$} & Peak err.\ (\%) & Cov. \\
+    \cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(lr){7-7}
+    Subset & $n$ & lin & log & lin & log & med.\,/\,P90 & (\%) \\
     \midrule
-    Stress & 0.956 & 0.979 & 0.993 & 0.996 & 3.1 & 11.3 & 93.6 \\
-    Strain & 0.970 & 0.984 & 0.994 & 0.996 & 3.1 & 10.9 & 93.4 \\
+    Stress, all & 440 & 0.956 & 0.979 & 0.993 & 0.996 & 3.1\,/\,11.3 & 93.6 \\
+    \quad F1 & 90 & 0.949 & 0.987 & 0.992 & 0.996 & 5.0\,/\,11.4 & 94.4 \\
+    \quad F2 & 90 & 0.965 & 0.992 & 0.995 & 0.995 & 3.7\,/\,14.0 & 90.0 \\
+    \quad F3 & 90 & 0.959 & 0.990 & 0.990 & 0.996 & 3.9\,/\,12.3 & 91.1 \\
+    \quad F4 & 95 & 0.952 & 0.953 & 0.993 & 0.993 & 2.4\,/\,10.5 & 93.7 \\
+    \quad F5 & 75 & 0.949 & 0.970 & 0.995 & 0.998 & 2.5\,/\,6.5 & 100.0 \\
+    \midrule
+    Strain, all & 440 & 0.970 & 0.984 & 0.994 & 0.996 & 3.1\,/\,10.9 & 93.4 \\
     \bottomrule
   \end{tabular}
 \end{table}
 
+The surrogate predicts the peak stress with a median error of 3.1\%, nine cases in ten are within 11.3\%, and the 95\% band holds the true peak in 93.6\% of cases, close to the nominal 95\%. These figures measure agreement with the FEA, not with a physical wheel. The whole-map $R^2$ is lower because it also scores the low-stress background and the exact location of each hot spot. By feature, Feature~4 has the lowest log-field $R^2$ (0.953), which fits its asymmetric ribs. Features~2 and~3 have a coverage of 90--91\%, a little below nominal, while Feature~5 has 100\%, which suggests its bands are slightly wide. In Fig.~\ref{fig:parity} the points follow the line over more than a decade, and the largest scatter is in the 3--\SI{8}{MPa} cluster of stiff \SI{7.5}{mm} panels, where the absolute errors are small.
+
 \begin{figure}[!t]
   \centering
-  \includegraphics[width=\columnwidth]{cv_parity_max.png}
+  \includegraphics[width=0.92\columnwidth]{cv_parity_max.png}
   \caption{Cross-validated peak stress (left) and strain (right) against FEA, coloured by feature, on log axes.}
   \label{fig:parity}
 \end{figure}
 
-The GUI, \href{\blob/scripts\%20and\%20outputs/tier_3/tier3_gui.m}{\texttt{tier3\_gui.m}} (Fig.~\ref{fig:gui}), takes the feature, $t$, $s$, $r$, $R$ and $F$, flags each input as simulated, interpolated or out of range, and shows the predicted maps and peaks with their 95\% band next to the nearest solved FEA case. In the example shown the surrogate predicts \SI{37.9}{MPa} [33.2, 43.2], and the nearest FEA case gives \SI{35.5}{MPa}. The predicted maps are \SI{6}{mm} cell maxima, so the local fillet value should be read from the peak model. Feature and thickness are categories, so a new grouser profile or an intermediate thickness cannot be predicted, and between $s = 10$ and \SI{12}{\degree} the model blends a five- and a three-grouser layout.
+The GUI, \href{\blob/scripts\%20and\%20outputs/tier_3/tier3_gui.m}{\texttt{tier3\_gui.m}} (Fig.~\ref{fig:gui}), takes the feature, $t$, $s$, $r$, $R$ and $F$, and flags each input as simulated, interpolated or out of range. It shows the predicted stress and strain maps and the peaks with their 95\% band, next to the nearest solved FEA case. In the example shown the surrogate predicts \SI{37.9}{MPa} [33.2, 43.2], and the nearest FEA case ($R = \SI{6}{mm}$) gives \SI{35.5}{MPa}. The maps are \SI{6}{mm} cell maxima, so the local value at a fillet should be read from the peak model. The model has clear limits on what it can predict. Feature and thickness are categories, so it cannot predict a new grouser profile or a thickness between 2 and \SI{7.5}{mm}, and between $s = 10$ and \SI{12}{\degree} it blends a five-grouser and a three-grouser layout, which is not a real design.
 
 \begin{figure}[!t]
   \centering
-  \includegraphics[width=\columnwidth]{Surrogate GUI.png}
+  \includegraphics[width=0.8\columnwidth]{Surrogate GUI.png}
   \caption{Surrogate GUI: Feature~3, $t = \SI{2}{mm}$, $s = \SI{12}{\degree}$, $r = \SI{3}{mm}$, $R = \SI{5}{mm}$, \SI{300}{N}. The elements are described in~\cite{rep2}.}
   \label{fig:gui}
 \end{figure}
@@ -243,23 +354,33 @@ The GUI, \href{\blob/scripts\%20and\%20outputs/tier_3/tier3_gui.m}{\texttt{tier3
 % ---------------------------------------------------------------
 \section{Conclusions}
 
-A rock pressing on the Curiosity skin between two grousers bends it like a clamped strip, and at \SI{400}{N} the stress at the skin--grouser junction is above the fatigue limit for every rock size, while the stress under the rock is above it for sharp rocks. This matches where cracks have been reported. A hand calculation captures the pattern but under-estimates the stress under sharp rocks and over-estimates it at the junction, and the FEA is only trustworthy once the mesh is fine enough to resolve the \SI{2}{mm} skin and its fillet. Both Perseverance changes reduce the stress: the ribbed grouser pattern more than halves the sharp-rock peak on a \SI{2}{mm} skin (86 to \SI{33}{MPa}), and the \SI{7.5}{mm} skin brings it down to \SI{19}{MPa}, closing the fatigue problem. The surrogate reproduces the FEA closely enough for screening, and its natural next use is optimisation, i.e.\ finding the thinnest skin or the grouser angle and fillet that keep the peak below the limit for a given rock and load.
+In the flat model at a worst-case \SI{400}{N}, a rock pressing on a Curiosity-like skin between two grousers raises the junction stress above the \SI{106}{MPa} fatigue strength for every rock size, and the stress under the rock above it for all but the bluntest rock, which is consistent with where damage has been reported. A hand calculation captures the pattern but under-estimates the stress under sharp rocks and over-estimates it at the junction, and the FEA is only reliable once the mesh resolves the \SI{2}{mm} skin and its fillet.
+
+In the curved-panel model, the Perseverance-like panel carries about 4.5 times less peak stress under a sharp rock (86 to \SI{19}{MPa}), well below the fatigue strength for this load case. Either change alone gives a large part of this reduction, but the new grouser pattern helps only on the thin skin. The surrogate reproduces the FEA within 3.1\% median and 11.3\% P90 error on the peak, which is close enough for screening, and its natural next use is optimisation, i.e.\ finding the thinnest skin, or the grouser angle and fillet, that keeps the peak below the limit for a given rock and load.
 
 \section*{AI Disclosure}
 Generative AI tools (Anthropic's Claude Code) were used to assist with scripting, document preparation and editing of this paper. The authors are responsible for all results and conclusions. The scripts, data and results behind every figure and number, along with details of AI use, are available in the project repository~\cite{repo}.
 
-\clearpage
-\onecolumn   % references span the full page width on the last page
-\begin{thebibliography}{9}\scriptsize   % smaller reference font
+\begin{thebibliography}{99}\scriptsize
   \bibitem{repo} P.~K.~Sahoo, R.~Bagul, S.~Panda and Shaswath~S, ``Curiosity--Perseverance wheel FEA,'' GitHub repository. \url{\repo}
   \bibitem{rep1} P.~K.~Sahoo, R.~Bagul, S.~Panda and Shaswath~S, ``Curiosity rover wheel failure analysis,'' detailed report. \href{\blob/latex/Failure\%20analysis/report.pdf}{\texttt{latex/Failure analysis/report.pdf}}
   \bibitem{rep2} P.~K.~Sahoo, R.~Bagul, S.~Panda and Shaswath~S, ``Curiosity to Perseverance rover wheels: surrogate modelling of skin stress and strain,'' detailed report. \href{\blob/latex/Surrogate\%20Model/report.pdf}{\texttt{latex/Surrogate Model/report.pdf}}
-  \bibitem{nasa} NASA Jet Propulsion Laboratory, Mars Science Laboratory (Curiosity) and Mars 2020 (Perseverance) mission reports and status updates on wheel wear. \url{https://mars.nasa.gov/}
+  \bibitem{haggart} S.~Haggart and J.~Waydo, ``The mobility system wheel design for NASA's Mars Science Laboratory mission,'' in \emph{Proc. 11th Eur. Conf. Int. Soc. Terrain-Vehicle Syst. (ISTVS)}, Torino, Italy, Nov. 2008. \url{https://planetary.s3.amazonaws.com/assets/images/spacecraft/2014/20140819_Haggart_Waydo_2008_wheel_design.pdf}
+  \bibitem{arvidson} R.~E.~Arvidson \emph{et al.}, ``Relating geologic units and mobility system kinematics contributing to Curiosity wheel damage at Gale Crater, Mars,'' \emph{J. Terramechanics}, vol.~73, pp.~73--93, 2017, doi: 10.1016/j.jterra.2017.03.001.
+  \bibitem{jplbreaks} NASA/JPL, ``Breaks observed in rover wheel treads,'' JPL News, Mar.~21, 2017. \url{https://www.jpl.nasa.gov/news/breaks-observed-in-rover-wheel-treads/}
+  \bibitem{jplalgo} NASA/JPL, ``An algorithm helps protect Mars Curiosity's wheels,'' JPL News, Jun.~29, 2017. \url{https://www.jpl.nasa.gov/news/an-algorithm-helps-protect-mars-curiositys-wheels/}
+  \bibitem{toupet} O.~Toupet \emph{et al.}, ``Terrain-adaptive wheel speed control on the Curiosity Mars rover: Algorithm and flight results,'' \emph{J. Field Robot.}, vol.~37, no.~5, pp.~699--728, 2020, doi: 10.1002/rob.21903.
+  \bibitem{m2020} NASA/JPL, ``Mars 2020 Perseverance landing press kit: Perseverance rover,'' Feb. 2021. \url{https://www.jpl.nasa.gov/news/press_kits/mars_2020/landing/mission/spacecraft/perseverance_rover/}
+  \bibitem{msl} NASA, ``Curiosity rover,'' NASA Science. \url{https://science.nasa.gov/mission/msl-curiosity/}
+  \bibitem{marsfact} NASA GSFC NSSDCA, ``Mars fact sheet,'' May 2025. \url{https://nssdc.gsfc.nasa.gov/planetary/factsheet/marsfact.html}
+  \bibitem{fatigue} Aerospace Metals, ``Aluminum 7075-T73; 7075-T735x,'' material datasheet (ASM/MatWeb data), 2023. \url{https://www.aerospacemetals.com/wp-content/uploads/2023/06/Aluminum-7075-T73-7075-T735x.pdf}
   \bibitem{roark} W.~C.~Young and R.~G.~Budynas, \emph{Roark's Formulas for Stress and Strain}, 7th~ed. New York: McGraw-Hill, 2002.
   \bibitem{peterson} W.~D.~Pilkey and D.~F.~Pilkey, \emph{Peterson's Stress Concentration Factors}, 3rd~ed. Hoboken, NJ: Wiley, 2008.
   \bibitem{ansys} Ansys Inc., \emph{Ansys Mechanical User's Guide, Release 2025 R1}: Linearized Stress.
+  \bibitem{hashemi} A.~Hashemi, J.~Jang and J.~Beheshti, ``A machine learning-based surrogate finite element model for estimating dynamic response of mechanical systems,'' \emph{IEEE Access}, 2023, doi: 10.1109/ACCESS.2023.3282453.
+  \bibitem{guo} T.~Guo, O.~Roko\v{s} and K.~Veroy, ``Learning constitutive models from microstructural simulations via a non-intrusive reduced basis method,'' \emph{Comput. Methods Appl. Mech. Eng.}, vol.~384, art.~113924, 2021, doi: 10.1016/j.cma.2021.113924.
+  \bibitem{gpml} C.~E.~Rasmussen and C.~K.~I.~Williams, \emph{Gaussian Processes for Machine Learning}. Cambridge, MA: MIT Press, 2006.
   \bibitem{fitrgp} The MathWorks, \emph{Statistics and Machine Learning Toolbox User's Guide}: \texttt{fitrgp}, Gaussian process regression.
-  \bibitem{hashemi} A.~Hashemi, J.~Jang and J.~Beheshti, ``A machine learning-based surrogate finite element model for estimating dynamic response of mechanical systems,'' \emph{IEEE Access}, 2023. \url{https://doi.org/10.1109/ACCESS.2023.3282453}
 \end{thebibliography}
 
 \end{document}
