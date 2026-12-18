@@ -1,0 +1,164 @@
+\documentclass[conference,a4paper]{IEEEtran}
+
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{siunitx}
+\usepackage[hidelinks]{hyperref}
+\usepackage{fontspec}
+\newfontfamily\titlefont{Helvetica}   % Helvetica for the title only
+
+% bold headings, IEEEtran conference spacing kept (same as the Final paper)
+\makeatletter
+\def\section{\@startsection{section}{1}{\z@}{1.5ex plus 1.5ex minus 0.5ex}{0.7ex plus 1ex minus 0ex}{\normalfont\normalsize\centering\bfseries}}
+\def\subsection{\@startsection{subsection}{2}{\z@}{1.5ex plus 1.5ex minus 0.5ex}{0.7ex plus .5ex minus 0ex}{\normalfont\normalsize\itshape\bfseries}}
+\makeatother
+
+\newcommand{\repo}{https://github.com/Shass27/curiosity-perseverance-wheel-fea}
+\newcommand{\blob}{\repo/blob/main}
+\newcommand{\cites}[1]{\ [$\approx$#1 cit.]}   % approximate citation count, Dec 2026
+
+\begin{document}
+
+\title{\titlefont\bfseries{Scalable Surrogate and Analytical Methods for Rover Wheel Stress Screening: A Gap-Driven Literature Review}}
+
+\author{\IEEEauthorblockN{Shaswath S}
+\IEEEauthorblockA{Department of Mechanical and Aerospace Engineering\\
+Indian Institute of Technology Hyderabad, India}}
+
+\maketitle
+
+\begin{abstract}
+Our earlier study screened the skin stress of Curiosity-like and Perseverance-like wheel panels with a stepped-beam hand calculation, Ansys FEA and a PCA + Gaussian-process surrogate. It is a linear-static, deterministic screen with one assumed load case, and the surrogate can only interpolate inside a full-factorial grid of five fixed grouser designs and two skin thicknesses. This review covers the analytical and surrogate side of the next phase (the failure physics is reviewed separately) and asks what the literature offers to make that screen rigorous and scalable. We group 29 verified external sources under four gaps: surrogates that generalise over geometry, fusion of the fidelity levels we already have with adaptive sampling, surrogate-based reliability and design optimisation, and realistic load inputs. For each gap we give the main methods, how they map onto this wheel, the tools that implement them and the data they need, and we end with a ranking by value and effort. The two cheapest high-value steps are a reliability analysis on the existing surrogate and a sensitivity study that decides which categorical inputs should become continuous geometry descriptors. The weakest part of the literature for our problem is the load itself, since we found no verified source for the contact force of a rock on a rover wheel skin.
+\end{abstract}
+
+\begin{IEEEkeywords}
+surrogate model, Gaussian process, multi-fidelity, active learning, structural reliability, design optimisation, terramechanics, Mars rover wheel
+\end{IEEEkeywords}
+
+% ---------------------------------------------------------------
+\section{Introduction}\label{sec:intro}
+
+The thin aluminium skin of Curiosity's wheels cracked and was punctured by sharp rocks early in the mission at Gale Crater~\cite{arvidson}, and the damage has been tracked with images taken by the rover ever since~\cite{rankin}. The wheel was designed around a thin machined skin with grousers to save mass~\cite{haggart}, and Perseverance's wheels have a thicker skin and a different grouser pattern~\cite{rep2}. Our previous work~\cite{rep2} compared the two designs with Ansys FEA of a curved wheel panel and trained a surrogate (principal component analysis of the stress map, then Gaussian-process regression of the scores and of the peak) that predicts the peak stress within 3.1\% median error on held-out geometry.
+
+That study is a useful screen, but it has clear limits, and these limits set the scope of this review. We list them as gaps, G1--G4:
+\begin{itemize}
+  \item \textbf{G1, generalisation.} The grouser pattern (five CAD features) and the skin thickness (2 or \SI{7.5}{mm}) are categorical inputs, so the surrogate cannot predict a new grouser shape or an intermediate thickness. It is an interpolator over a grid, not a model of geometry.
+  \item \textbf{G2, fidelity and sampling.} We have three levels of fidelity (the stepped-beam hand calculation, coarse-mesh FEA and the converged \SI{0.1}{mm} mesh), but they are only compared, never combined. The design of experiments is a full-factorial grid, so every new design variable multiplies the number of FEA runs.
+  \item \textbf{G3, uncertainty and design.} Everything is deterministic: one peak stress is compared with one fatigue value. The rock size, the load and the material strength are all uncertain, and the surrogate has not yet been used to search for a better design.
+  \item \textbf{G4, load input.} The load is a static \SI{300}{N} (or \SI{400}{N}) force on a circular patch at the panel centre, chosen by assumption rather than derived from how the wheel meets the terrain.
+\end{itemize}
+Two people now work on the next phase. One of us takes the failure physics (fatigue life, crack growth, puncture and thermal effects), and those topics are left out here on purpose. This review covers the analytical and surrogate side: how to make the screen generalise, scale and carry uncertainty. It is a review of methods, not a project plan, and nothing in it has been prototyped yet.
+
+% ---------------------------------------------------------------
+\section{How the Sources Were Found}\label{sec:method}
+
+This is a narrative, gap-driven review and not a systematic one. For each gap we searched Semantic Scholar, Crossref and Google Scholar with method-level terms (e.g.\ ``co-kriging multi-fidelity finite element'', ``kriging qualitative factors'', ``active learning structural reliability'', ``discrete element rover wheel'') and followed the citations of the main surveys. We kept highly cited foundational papers from any year, state-of-the-art work from 2018 onward, and any rover or planetary-wheel paper even with few citations. Peer-reviewed sources were preferred, and the only source without a DOI record is~\cite{pfaff}, an ICLR paper checked through arXiv. Every reference was checked against its DOI record (Crossref or Semantic Scholar) for authors, title, venue and year, and anything we could not confirm was dropped. Citation counts in the reference list are approximate, taken in December 2026 from Semantic Scholar or, where that service was unavailable, Crossref, which counts lower.
+
+% ---------------------------------------------------------------
+\section{G1: Surrogates That Generalise Over Geometry}\label{sec:g1}
+
+The surrogate we built is standard kriging: Sacks \emph{et al.}~\cite{sacks} treat a deterministic simulator as a realisation of a Gaussian random field, which gives both a predictor and a variance, and argue for space-filling designs. Forrester \emph{et al.}~\cite{forrester} turn this into an engineering workflow, covering sampling plans, infill and validation. The closest published precedent to our pipeline is Guo and Hesthaven~\cite{guo}, who project nonlinear structural FE solutions onto a proper orthogonal decomposition (POD) basis and regress the reduced coefficients with Gaussian processes. That is the same structure as our PCA + GP model, so their paper is what we should cite and compare against.
+
+The categorical inputs are the real problem. Qian \emph{et al.}~\cite{qian} build a GP for mixed qualitative and quantitative inputs, where each pair of categorical levels gets its own correlation, kept positive-definite by construction. Zhang \emph{et al.}~\cite{lvgp} go further and map each categorical level to a point in a small continuous latent space that is fitted with the other GP parameters. For us this matters in two ways. First, the fitted latent positions of Features 1--5 show which grouser designs behave alike, which is something the current model cannot say. Second, it gives a route to G1: once the latent coordinates are known, they can be related to physical descriptors of the grouser (rib height, spacing, angle), and a model in those descriptors can be asked about a sixth design. Neither method fixes the thickness, which has only two levels in our data, so any continuous thickness model needs new FEA at intermediate values.
+
+Before choosing which inputs to make continuous, it helps to know which ones matter. Sudret~\cite{sudret} shows that the Sobol sensitivity indices fall straight out of the coefficients of a polynomial chaos expansion, so a PCE fitted to the existing 440 cases would rank thickness, feature, grouser angle, fillet and patch radius by their share of the variance in peak stress at almost no cost.
+
+At the far end are models that take the geometry itself as input. Liang \emph{et al.}~\cite{liang} trained a deep network to output the full FE stress field from a shape encoding of an aorta, and Pfaff \emph{et al.}~\cite{pfaff} learn mesh-based simulation with graph networks that work on any mesh. These are the right answer to ``predict any grouser shape'', but both rely on large training sets of varied geometries, far beyond our 440 solutions on five designs, so we see them as a later step rather than the next one.
+
+% ---------------------------------------------------------------
+\section{G2: Fusing Fidelities and Sampling Adaptively}\label{sec:g2}
+
+Kennedy and O'Hagan~\cite{kennedy} model an expensive code as a scaled cheap code plus a GP discrepancy, $y_\mathrm{hi}(x) = \rho\, y_\mathrm{lo}(x) + \delta(x)$. For the flat skin this is a direct fit: the hand calculation is $y_\mathrm{lo}$, the \SI{0.1}{mm} FEA is $y_\mathrm{hi}$, and $\delta$ learns the 32\% under-prediction under the rock and the 45\% over-prediction at the junction instead of us only reporting them. Le Gratiet and Garnier~\cite{legratiet} recast this as a recursive chain of independent GPs, one per level, which suits our three levels (hand calculation, coarse mesh, fine mesh) and is cheaper to fit. Our hand calculation's error is not a constant scale, since it changes with patch size and with distance from the junction, and Perdikaris \emph{et al.}~\cite{perdikaris} handle this case by feeding the low-fidelity prediction in as an extra input to the high-fidelity GP (NARGP), which captures nonlinear relations between the levels. Peherstorfer \emph{et al.}~\cite{peherstorfer} survey the field and make the point that matters most for us: a low-fidelity model only needs to be correlated with the truth, not accurate, to save high-fidelity runs.
+
+We found one close precedent. Rohit and Ganguli~\cite{rohit} use a coarse FE mesh as the low-fidelity model and a fine mesh as the high-fidelity one for beam vibration, which is the same idea as our mesh study. We did not find a paper that fuses a closed-form beam model with shell or solid FEA for stress, so that combination looks open, at least in our search.
+
+On sampling, Liu \emph{et al.}~\cite{liu} review adaptive (sequential) design for GP surrogates, grouping the infill criteria into exploration, exploitation and cross-validation or variance based. Le Gratiet and Cannamela~\cite{legratiet2} extend this to co-kriging, choosing both the next input and which fidelity level to run, with the cost of each level in the criterion. Together these replace our full-factorial grid: start from a small space-filling design, then add runs where the surrogate is least certain or where a cheaper level is enough. The existing 440 cases then become an independent test set rather than the training set.
+
+% ---------------------------------------------------------------
+\section{G3: From a Deterministic Screen to Reliability and Design}\label{sec:g3}
+
+Our GP already gives a predictive variance, and that is exactly what active-learning reliability methods use. Echard \emph{et al.}~\cite{akmcs} (AK-MCS) run Monte Carlo on a kriging surrogate of the limit state and refine it only near the failure boundary, picking each new run with a learning function based on the GP mean and variance. Moustapha \emph{et al.}~\cite{moustapha22} survey this family, put it in one modular framework and benchmark it on many problems, which is the reference to use when choosing among the variants. For our panel the limit state is $g = \sigma_\mathrm{f} - \sigma_\mathrm{peak}(\text{geometry}, R, F)$, with the rock radius, the load and the fatigue strength as random inputs. Because the surrogate is so cheap, even plain Monte Carlo on it would give a first probability of exceedance per design straight away; AK-MCS adds the targeted FEA runs that make that number trustworthy near the boundary.
+
+The same surrogate can drive design. Jones \emph{et al.}~\cite{ego} introduced efficient global optimisation (EGO), which picks each new FEA run by its expected improvement over the best design so far, and Forrester and Keane~\cite{forresterkeane} review the constrained and multi-objective variants. Moustapha and Sudret~\cite{moustapha19} survey surrogate-assisted reliability-based design optimisation (RBDO), where the constraint is a target probability of failure rather than a fixed stress margin. For this wheel the natural problem is the lightest skin, through thickness, grouser angle and fillet, that keeps the probability of exceeding the fatigue strength below a target, which needs G1 to be solved first so that thickness is a continuous variable.
+
+Most of this is available in MATLAB: \texttt{fitrgp} for the GP, \texttt{bayesopt} for EGO-style optimisation, and UQLab~\cite{uqlab}, a free academic MATLAB framework that implements PCE, kriging, AK-MCS and RBDO. The input distributions (rock size, load, strength scatter) are not in the literature we reviewed and have to come from G4 and from the failure-physics side.
+
+% ---------------------------------------------------------------
+\section{G4: Realistic Load Inputs}\label{sec:g4}
+
+Classical terramechanics gives the load on a wheel in soil. Wong and Reece~\cite{wongreece} derive the normal and shear stress under a rigid wheel and from them the vertical load, drawbar pull and torque, and Ishigami \emph{et al.}~\cite{ishigami} extend this to steering and lateral forces for planetary rovers, checked against experiments. These set the nominal wheel load and its split between normal and tangential components, so our patch load need not be purely radial. Discrete element (DEM) models go a step further: Knuth \emph{et al.}~\cite{knuth} and Johnson \emph{et al.}~\cite{johnson} simulate a Mars Exploration Rover wheel in granular soil and validate it against test data, and the open-source Chrono engine~\cite{chrono} provides multibody, DEM and FEA in one framework.
+
+The gap here is the rock. All of these model soil, and none that we found gives the force or contact patch when a wheel skin rides over a fixed, sharp rock, nor a dynamic or impact factor for it. The rover-specific papers are observational: Arvidson \emph{et al.}~\cite{arvidson} relate the damage to the terrain units and the kinematics, and Rankin \emph{et al.}~\cite{rankin} track the cracks and broken grousers over the mission. These are the data against which any load model would be checked, for example by comparing predicted high-stress regions and distance driven with where and when damage appeared. Until such a model exists, the defensible approach is to treat load and rock radius as uncertain inputs to the surrogate (G3) rather than fix them, and to say clearly that their distributions are assumed.
+
+% ---------------------------------------------------------------
+\section{Ranked Summary}\label{sec:rank}
+
+Table~\ref{tab:rank} brings the four gaps together and ranks the routes by value to this project against the effort to try them. The ranking is our judgement, based on what each method needs from data we already have. Ranks 1 and 2 use only the existing surrogate and data. Rank 3 needs new FEA, but fewer runs than extending the grid. Rank 4 depends on 1--3, rank 5 has the weakest literature, and rank 6 needs far more geometries than we have.
+
+\begin{table*}[!t]
+  \centering
+  \caption{Gap-to-literature map, ranked by value to this project against effort}
+  \label{tab:rank}
+  \footnotesize
+  \renewcommand{\arraystretch}{1.15}
+  \setlength{\tabcolsep}{3pt}
+  \begin{tabularx}{\textwidth}{c c >{\raggedright\arraybackslash}p{2.2cm} X >{\raggedright\arraybackslash}p{2.4cm} X c c}
+    \toprule
+    Rank & Gap & Key refs & Method and what it gives this wheel & Tools & Data needed & Value & Effort \\
+    \midrule
+    1 & G3 & \cite{akmcs,moustapha22} & Monte Carlo / AK-MCS on the existing GP: probability that peak stress exceeds the fatigue strength, per design & \texttt{fitrgp}, UQLab & Assumed distributions of $R$, $F$, $\sigma_\mathrm{f}$; 20--50 targeted FEA runs to refine & High & Low \\
+    2 & G1 & \cite{sudret,qian,lvgp} & PCE Sobol indices to rank inputs; mixed or latent-variable GP to relate the five features and suggest physical descriptors & UQLab, custom \texttt{fitrgp} kernel & Existing 440 cases; a descriptor table per CAD feature & High & Low--Med \\
+    3 & G2 & \cite{kennedy,legratiet,perdikaris,liu,legratiet2} & Co-kriging / NARGP fusing hand calculation, coarse and fine meshes; adaptive sampling instead of a full grid & \texttt{fitrgp} chain, SMT, emukit & Space-filling design over the cheap levels plus about 10--15 fine-mesh runs; 440 cases kept as test set & High & Med \\
+    4 & G3 & \cite{ego,forresterkeane,moustapha19} & EGO / surrogate RBDO: lightest skin, grouser angle and fillet meeting a target probability & \texttt{bayesopt}, UQLab & Continuous thickness from rank 2--3 (new FEA at intermediate $t$) & High & Med \\
+    5 & G4 & \cite{wongreece,ishigami,johnson,chrono} & Terramechanics and DEM for nominal wheel loads; rock contact still open & Project Chrono & Rover mass and wheel load~\cite{haggart}, rock-size data, damage record~\cite{arvidson,rankin} for checking & Med & High \\
+    6 & G1 & \cite{liang,pfaff} & Geometry-to-field deep learning (CNN, graph networks) for any grouser shape & PyTorch Geometric, MATLAB Deep Learning Toolbox & Hundreds to thousands of varied geometries & High & High \\
+    \bottomrule
+  \end{tabularx}
+\end{table*}
+
+% ---------------------------------------------------------------
+\section{Limitations of This Review}\label{sec:limits}
+
+This is a narrative review written for one track of the project, so it is selective by design and does not claim to cover the literature. The failure physics (fatigue life, notch effects, crack growth, puncture, temperature) is reviewed separately, and the input distributions that G3 needs depend on that work. Citation counts are approximate and come from two services that count differently. The tool notes say which software implements a method, but we have not run any of it yet. Finally, the absence claims in Sections~\ref{sec:g2} and~\ref{sec:g4} (no beam-to-solid stress fusion, no rock-contact load model) are limited to what our searches returned.
+
+\section*{AI Disclosure}
+The literature search, reference verification and a first draft of this review were done with the help of Claude (Anthropic) through Claude Code, using parallel research agents. Every reference was checked against its DOI record, and the selection, interpretation and ranking were reviewed by the author.
+
+% ---------------------------------------------------------------
+\begin{thebibliography}{99}
+  \footnotesize
+  \bibitem{arvidson} R.~E.~Arvidson \emph{et al.}, ``Relating geologic units and mobility system kinematics contributing to Curiosity wheel damage at Gale Crater, Mars,'' \emph{J. Terramechanics}, vol.~73, pp.~73--93, 2017, doi: 10.1016/j.jterra.2017.03.001.
+  \bibitem{rankin} A.~Rankin \emph{et al.}, ``Assessing Mars Curiosity rover wheel damage,'' in \emph{Proc. IEEE Aerospace Conf.}, 2022, pp.~1--19, doi: 10.1109/AERO53065.2022.9843634.\cites{16}
+  \bibitem{haggart} S.~Haggart and J.~Waydo, ``The mobility system wheel design for NASA's Mars Science Laboratory mission,'' in \emph{Proc. 11th Eur. Conf. ISTVS}, Torino, Italy, 2008.
+  \bibitem{rep2} P.~K.~Sahoo, R.~Bagul, S.~Panda and Shaswath~S, ``From Curiosity to Perseverance: failure analysis and surrogate modelling of Mars rover wheel skin stress,'' project paper, 2026. \href{\blob/latex/Final\%20paper/report.pdf}{\texttt{latex/Final paper/report.pdf}}
+  \bibitem{sacks} J.~Sacks, W.~J.~Welch, T.~J.~Mitchell and H.~P.~Wynn, ``Design and analysis of computer experiments,'' \emph{Statist. Sci.}, vol.~4, no.~4, pp.~409--423, 1989, doi: 10.1214/ss/1177012413.\cites{3800}
+  \bibitem{forrester} A.~I.~J.~Forrester, A.~S\'obester and A.~J.~Keane, \emph{Engineering Design via Surrogate Modelling: A Practical Guide}. Chichester: Wiley, 2008, doi: 10.1002/9780470770801.\cites{3200}
+  \bibitem{guo} M.~Guo and J.~S.~Hesthaven, ``Reduced order modeling for nonlinear structural analysis using Gaussian process regression,'' \emph{Comput. Methods Appl. Mech. Eng.}, vol.~341, pp.~807--826, 2018, doi: 10.1016/j.cma.2018.07.017.\cites{290}
+  \bibitem{qian} P.~Z.~G.~Qian, H.~Wu and C.~F.~J.~Wu, ``Gaussian process models for computer experiments with qualitative and quantitative factors,'' \emph{Technometrics}, vol.~50, no.~3, pp.~383--396, 2008, doi: 10.1198/004017008000000262.\cites{290}
+  \bibitem{lvgp} Y.~Zhang, S.~Tao, W.~Chen and D.~W.~Apley, ``A latent variable approach to Gaussian process modeling with qualitative and quantitative factors,'' \emph{Technometrics}, vol.~62, no.~3, pp.~291--302, 2020, doi: 10.1080/00401706.2019.1638834.\cites{120}
+  \bibitem{sudret} B.~Sudret, ``Global sensitivity analysis using polynomial chaos expansions,'' \emph{Reliab. Eng. Syst. Saf.}, vol.~93, no.~7, pp.~964--979, 2008, doi: 10.1016/j.ress.2007.04.002.\cites{2600}
+  \bibitem{liang} L.~Liang, M.~Liu, C.~Martin and W.~Sun, ``A deep learning approach to estimate stress distribution: a fast and accurate surrogate of finite-element analysis,'' \emph{J. R. Soc. Interface}, vol.~15, no.~138, art.~20170844, 2018, doi: 10.1098/rsif.2017.0844.\cites{490}
+  \bibitem{pfaff} T.~Pfaff, M.~Fortunato, A.~Sanchez-Gonzalez and P.~W.~Battaglia, ``Learning mesh-based simulation with graph networks,'' in \emph{Proc. Int. Conf. Learn. Represent. (ICLR)}, 2021. \url{https://arxiv.org/abs/2010.03409}
+  \bibitem{kennedy} M.~C.~Kennedy and A.~O'Hagan, ``Predicting the output from a complex computer code when fast approximations are available,'' \emph{Biometrika}, vol.~87, no.~1, pp.~1--13, 2000, doi: 10.1093/biomet/87.1.1.\cites{1800}
+  \bibitem{legratiet} L.~Le~Gratiet and J.~Garnier, ``Recursive co-kriging model for design of computer experiments with multiple levels of fidelity,'' \emph{Int. J. Uncertainty Quantif.}, vol.~4, no.~5, pp.~365--386, 2014, doi: 10.1615/Int.J.UncertaintyQuantification.2014006914.\cites{400}
+  \bibitem{perdikaris} P.~Perdikaris, M.~Raissi, A.~Damianou, N.~D.~Lawrence and G.~E.~Karniadakis, ``Nonlinear information fusion algorithms for data-efficient multi-fidelity modelling,'' \emph{Proc. R. Soc. A}, vol.~473, no.~2198, art.~20160751, 2017, doi: 10.1098/rspa.2016.0751.\cites{560}
+  \bibitem{peherstorfer} B.~Peherstorfer, K.~Willcox and M.~Gunzburger, ``Survey of multifidelity methods in uncertainty propagation, inference, and optimization,'' \emph{SIAM Rev.}, vol.~60, no.~3, pp.~550--591, 2018, doi: 10.1137/16M1082469.\cites{1000}
+  \bibitem{rohit} R.~J.~Rohit and R.~Ganguli, ``Co-kriging based multi-fidelity uncertainty quantification of beam vibration using coarse and fine finite element meshes,'' \emph{Int. J. Comput. Methods Eng. Sci. Mech.}, vol.~23, no.~2, pp.~147--168, 2022, doi: 10.1080/15502287.2021.1921883.
+  \bibitem{liu} H.~Liu, Y.-S.~Ong and J.~Cai, ``A survey of adaptive sampling for global metamodeling in support of simulation-based complex engineering design,'' \emph{Struct. Multidiscip. Optim.}, vol.~57, no.~1, pp.~393--416, 2018, doi: 10.1007/s00158-017-1739-8.\cites{450}
+  \bibitem{legratiet2} L.~Le~Gratiet and C.~Cannamela, ``Cokriging-based sequential design strategies using fast cross-validation techniques for multi-fidelity computer codes,'' \emph{Technometrics}, vol.~57, no.~3, pp.~418--427, 2015, doi: 10.1080/00401706.2014.928233.\cites{150}
+  \bibitem{akmcs} B.~Echard, N.~Gayton and M.~Lemaire, ``AK-MCS: an active learning reliability method combining Kriging and Monte Carlo simulation,'' \emph{Struct. Saf.}, vol.~33, no.~2, pp.~145--154, 2011, doi: 10.1016/j.strusafe.2011.01.002.\cites{2000}
+  \bibitem{moustapha22} M.~Moustapha, S.~Marelli and B.~Sudret, ``Active learning for structural reliability: survey, general framework and benchmark,'' \emph{Struct. Saf.}, vol.~96, art.~102174, 2022, doi: 10.1016/j.strusafe.2021.102174.\cites{310}
+  \bibitem{ego} D.~R.~Jones, M.~Schonlau and W.~J.~Welch, ``Efficient global optimization of expensive black-box functions,'' \emph{J. Global Optim.}, vol.~13, no.~4, pp.~455--492, 1998, doi: 10.1023/A:1008306431147.\cites{6800}
+  \bibitem{forresterkeane} A.~I.~J.~Forrester and A.~J.~Keane, ``Recent advances in surrogate-based optimization,'' \emph{Prog. Aerosp. Sci.}, vol.~45, no.~1--3, pp.~50--79, 2009, doi: 10.1016/j.paerosci.2008.11.001.\cites{2200}
+  \bibitem{moustapha19} M.~Moustapha and B.~Sudret, ``Surrogate-assisted reliability-based design optimization: a survey and a unified modular framework,'' \emph{Struct. Multidiscip. Optim.}, vol.~60, no.~5, pp.~2157--2176, 2019, doi: 10.1007/s00158-019-02290-y.\cites{220}
+  \bibitem{uqlab} S.~Marelli and B.~Sudret, ``UQLab: a framework for uncertainty quantification in Matlab,'' in \emph{Vulnerability, Uncertainty, and Risk (ICVRAM/ISUMA)}, 2014, pp.~2554--2563, doi: 10.1061/9780784413609.257.\cites{720}
+  \bibitem{wongreece} J.~Y.~Wong and A.~R.~Reece, ``Prediction of rigid wheel performance based on the analysis of soil-wheel stresses, part I: performance of driven rigid wheels,'' \emph{J. Terramechanics}, vol.~4, no.~1, pp.~81--98, 1967, doi: 10.1016/0022-4898(67)90105-X.\cites{450}
+  \bibitem{ishigami} G.~Ishigami, A.~Miwa, K.~Nagatani and K.~Yoshida, ``Terramechanics-based model for steering maneuver of planetary exploration rovers on loose soil,'' \emph{J. Field Robot.}, vol.~24, no.~3, pp.~233--250, 2007, doi: 10.1002/rob.20187.\cites{360}
+  \bibitem{knuth} M.~A.~Knuth, J.~B.~Johnson, M.~A.~Hopkins, R.~J.~Sullivan and J.~M.~Moore, ``Discrete element modeling of a Mars Exploration Rover wheel in granular material,'' \emph{J. Terramechanics}, vol.~49, no.~1, pp.~27--36, 2012, doi: 10.1016/j.jterra.2011.09.003.\cites{140}
+  \bibitem{johnson} J.~B.~Johnson \emph{et al.}, ``Discrete element method simulations of Mars Exploration Rover wheel performance,'' \emph{J. Terramechanics}, vol.~62, pp.~31--40, 2015, doi: 10.1016/j.jterra.2015.02.004.\cites{120}
+  \bibitem{chrono} A.~Tasora \emph{et al.}, ``Chrono: an open source multi-physics dynamics engine,'' in \emph{High Performance Computing in Science and Engineering}, LNCS, Springer, 2016, pp.~19--49, doi: 10.1007/978-3-319-40361-8\_2.\cites{200}
+\end{thebibliography}
+
+\end{document}
